@@ -1,0 +1,17 @@
+TaskFlow has been deployed!
+
+1. Check pod status:
+   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2. Verify locally with port-forward:
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "taskflow.fullname" . }} 8080:{{ .Values.service.port }}
+   Open http://127.0.0.1:8080
+
+3. Health & metrics endpoints:
+   - /healthz (liveness)
+   - /readyz  (readiness + PostgreSQL check)
+   - /metrics (Prometheus scrape)
+   - /api/info (version & git SHA)
+
+Security note:
+Replace `dbPassword` or set `existingSecretName` (managed via External Secrets Operator / Sealed Secrets) before using this in a real cluster.

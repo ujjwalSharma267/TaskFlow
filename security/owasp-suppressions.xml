@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-check.1.3.xsd">
+  <!--
+    Add time-bounded, documented suppressions ONLY for verified false positives.
+    Example:
+    <suppress until="2027-06-01Z">
+      <notes><![CDATA[
+        Explain why this CVE does not apply to this runtime path.
+      ]]></notes>
+      <cve>CVE-YYYY-NNNNN</cve>
+    </suppress>
+  -->
+</suppressions>

@@ -1,0 +1,17 @@
+title = "TaskFlow Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow obvious example/placeholder values in docs and local dev templates"
+paths = [
+  '''^\.env\.example$''',
+  '''^infra/terraform/.*\.tfvars\.example$''',
+  '''^docs/.*\.md$''',
+]
+regexes = [
+  '''replace_with_local_dev_password''',
+  '''localdev_change_me''',
+  '''CHANGE_ME_''',
+]

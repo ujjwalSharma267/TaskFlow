@@ -1,0 +1,25 @@
+replicaCount: 1
+
+env:
+  NODE_ENV: development
+  LOG_LEVEL: debug
+
+ingress:
+  hosts:
+    - host: dev.taskflow.local
+      paths:
+        - path: /
+          pathType: Prefix
+
+autoscaling:
+  enabled: false
+
+pdb:
+  enabled: false
+
+networkPolicy:
+  enabled: false
+
+postgres:
+  enabled: true
+  storage: 1Gi

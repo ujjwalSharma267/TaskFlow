@@ -1,0 +1,35 @@
+# Dependencies & build outputs
+node_modules/
+app/coverage/
+app/npm-debug.log*
+*.log
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Terraform local state & caches
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+.terraform.lock.hcl
+
+# Security scan outputs
+reports/
+dependency-check-report.*
+trivy-results.*
+zap-report.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

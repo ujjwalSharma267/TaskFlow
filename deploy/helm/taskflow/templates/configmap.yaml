@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "taskflow.fullname" . }}-config
+  labels:
+    {{- include "taskflow.labels" . | nindent 4 }}
+data:
+  NODE_ENV: {{ .Values.env.NODE_ENV | quote }}
+  LOG_LEVEL: {{ .Values.env.LOG_LEVEL | quote }}
+  PORT: {{ .Values.env.PORT | quote }}
+  DB_SSL: {{ .Values.env.DB_SSL | quote }}
+  SHUTDOWN_TIMEOUT_MS: {{ .Values.env.SHUTDOWN_TIMEOUT_MS | quote }}
+  APP_VERSION: {{ .Chart.AppVersion | quote }}
+  GIT_SHA: {{ .Values.image.tag | quote }}
+  DB_HOST: {{ include "taskflow.dbHost" . | quote }}
+  DB_PORT: {{ .Values.externalDb.port | default "5432" | quote }}
+  DB_NAME: {{ ternary .Values.postgres.database .Values.externalDb.database .Values.postgres.enabled | quote }}
+  DB_USER: {{ ternary .Values.postgres.username .Values.externalDb.username .Values.postgres.enabled | quote }}

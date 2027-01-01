@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: taskflow
+  namespace: argocd
+spec:
+  description: TaskFlow DevSecOps learning project
+  sourceRepos:
+    - 'https://github.com/ujjwalSharma267/TaskFlow.git'
+  destinations:
+    - namespace: taskflow-dev
+      server: https://kubernetes.default.svc
+    - namespace: taskflow-staging
+      server: https://kubernetes.default.svc
+    - namespace: taskflow-prod
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace

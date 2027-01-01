@@ -1,0 +1,5 @@
+kubeconfig_path       = "~/.kube/config"
+kube_context          = "docker-desktop"
+install_ingress_nginx = true
+install_argocd        = true
+install_monitoring    = true

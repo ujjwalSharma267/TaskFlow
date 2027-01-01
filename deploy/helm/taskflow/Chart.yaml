@@ -1,0 +1,6 @@
+apiVersion: v2
+name: taskflow
+description: Production-style Helm chart for TaskFlow API + optional PostgreSQL
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

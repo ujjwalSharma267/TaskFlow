@@ -1,0 +1,277 @@
+name: CI / DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}/taskflow-api
+  NODE_VERSION: '24'
+
+jobs:
+  # 1. Secret Scanning (Gitleaks)
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: security/.gitleaks.toml
+
+  # 2. Lint, Unit Tests & Coverage
+  test-and-lint:
+    name: Lint & Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-coverage
+          path: app/coverage/lcov.info
+          retention-days: 7
+
+  # 3. SAST & Code Quality (SonarQube)
+  sast-sonarqube:
+    name: SAST (SonarQube)
+    runs-on: ubuntu-latest
+    needs: [test-and-lint]
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download coverage artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: node-coverage
+          path: app/coverage
+
+      - name: Check SonarQube configuration
+        id: check-sonar
+        run: |
+          if [ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN / SONAR_HOST_URL not set; skipping SonarQube scan. See docs/roadmap.md."
+          fi
+
+      - name: Run SonarQube scan
+        if: steps.check-sonar.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@v4
+        with:
+          args: >
+            -Dproject.settings=security/sonar-project.properties
+            -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # 4. SCA (OWASP Dependency-Check)
+  sca-owasp:
+    name: SCA (OWASP Dependency-Check)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OWASP Dependency-Check
+        uses: dependency-check/Dependency-Check_Action@main
+        with:
+          project: taskflow-api
+          path: app
+          format: HTML
+          out: reports
+          args: >
+            --suppression security/owasp-suppressions.xml
+            --failOnCVSS 7
+            --enableRetired
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+      - name: Upload OWASP Dependency-Check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owasp-dependency-check-report
+          path: reports/
+          retention-days: 14
+
+  # 5. Helm Lint & IaC Security Scan (Trivy Config)
+  iac-and-helm:
+    name: Helm Lint & Trivy IaC Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint and template Helm chart
+        run: |
+          helm lint deploy/helm/taskflow -f deploy/helm/taskflow/values-dev.yaml
+          helm lint deploy/helm/taskflow -f deploy/helm/taskflow/values-staging.yaml
+          helm lint deploy/helm/taskflow -f deploy/helm/taskflow/values-prod.yaml
+          helm template taskflow deploy/helm/taskflow -f deploy/helm/taskflow/values-prod.yaml > /dev/null
+
+      - name: Run Trivy misconfiguration scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+
+  # 6. Build Container, Trivy Image Scan, SBOM, Push to GHCR
+  build-scan-push:
+    name: Build, Trivy Scan, SBOM & Push
+    runs-on: ubuntu-latest
+    needs: [secret-scan, test-and-lint, sast-sonarqube, sca-owasp, iac-and-helm]
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute image tags
+        id: meta
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="sha-${SHORT_SHA}"
+          echo "version=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "image_lower=$(echo '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image for local scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}
+          build-args: |
+            APP_VERSION=1.0.0
+            GIT_SHA=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image with Trivy (table report & fail gate)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Generate SPDX SBOM with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}
+          format: spdx-json
+          output: reports/taskflow-sbom.spdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-spdx
+          path: reports/taskflow-sbom.spdx.json
+          retention-days: 30
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push verified image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker push "${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}"
+          docker tag "${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}" "${{ steps.meta.outputs.image_lower }}:latest"
+          docker push "${{ steps.meta.outputs.image_lower }}:latest"
+
+  # 7. GitOps Continuous Delivery (update dev image tag for Argo CD)
+  gitops-bump-dev:
+    name: GitOps Bump Dev Image Tag
+    runs-on: ubuntu-latest
+    needs: [build-scan-push]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update dev values.yaml with new image tag
+        uses: mikefarah/yq@v4.44.3
+        with:
+          cmd: |
+            yq -i '.image.tag = "${{ needs.build-scan-push.outputs.image_tag }}"' deploy/helm/taskflow/values-dev.yaml
+
+      - name: Commit updated GitOps manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet deploy/helm/taskflow/values-dev.yaml; then
+            echo "No change to dev image tag."
+            exit 0
+          fi
+          git add deploy/helm/taskflow/values-dev.yaml
+          git commit -m "chore(gitops): deploy ${{ needs.build-scan-push.outputs.image_tag }} to dev [skip ci]"
+          git push origin main
