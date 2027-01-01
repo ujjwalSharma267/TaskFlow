@@ -14,6 +14,7 @@ export function createApp({ config, logger, metrics, db }) {
   app.disable('x-powered-by');
   app.use(
     helmet({
+      crossOriginEmbedderPolicy: true,
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
@@ -21,10 +22,26 @@ export function createApp({ config, logger, metrics, db }) {
           styleSrc: ["'self'"],
           imgSrc: ["'self'", 'data:'],
           connectSrc: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
         },
       },
     })
   );
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (
+      req.path.startsWith('/api/') ||
+      req.path === '/healthz' ||
+      req.path === '/readyz' ||
+      req.path === '/metrics'
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
 
   // Request ID, structured access logs, and Prometheus metrics

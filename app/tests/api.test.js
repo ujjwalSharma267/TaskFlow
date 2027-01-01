@@ -72,6 +72,13 @@ test('healthz, readyz, info, and metrics endpoints respond properly', async () =
     const health = await fetch(`${baseUrl}/healthz`);
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), { status: 'ok' });
+    assert.equal(health.headers.get('cache-control'), 'no-store');
+    assert.equal(
+      health.headers.get('permissions-policy'),
+      'camera=(), microphone=(), geolocation=()'
+    );
+    assert.equal(health.headers.get('cross-origin-embedder-policy'), 'require-corp');
+    assert.match(health.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
 
     const ready = await fetch(`${baseUrl}/readyz`);
     assert.equal(ready.status, 200);
