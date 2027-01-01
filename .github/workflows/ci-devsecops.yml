@@ -118,6 +118,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies for SCA
+        working-directory: app
+        run: npm ci --ignore-scripts
+
       - name: Run OWASP Dependency-Check
         uses: dependency-check/Dependency-Check_Action@main
         with:
@@ -125,10 +136,7 @@ jobs:
           path: app
           format: HTML
           out: reports
-          args: >
-            --suppression security/owasp-suppressions.xml
-            --failOnCVSS 7
-            --enableRetired
+          args: '--suppression security/owasp-suppressions.xml --failOnCVSS 7 --enableRetired'
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
