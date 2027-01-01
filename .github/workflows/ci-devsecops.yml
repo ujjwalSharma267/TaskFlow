@@ -159,10 +159,11 @@ jobs:
           helm template taskflow deploy/helm/taskflow -f deploy/helm/taskflow/values-prod.yaml > /dev/null
 
       - name: Run Trivy misconfiguration scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
+          skip-dirs: app/node_modules,reports
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
@@ -207,7 +208,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Scan image with Trivy (table report & fail gate)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}
           format: table
@@ -216,7 +217,7 @@ jobs:
           exit-code: '1'
 
       - name: Generate SPDX SBOM with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.version }}
           format: spdx-json
