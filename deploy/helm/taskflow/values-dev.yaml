@@ -18,4 +18,4 @@ postgres:
   enabled: true
   storage: 1Gi
 image:
-  tag: sha-0f7e0c0
+  tag: sha-dcf0121
